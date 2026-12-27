@@ -12,9 +12,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Install ldid
+      - name: Install ldid (Procursus prebuilt)
         run: |
-          brew install ldid
+          curl -fsSL "https://github.com/ProcursusTeam/ldid/releases/download/v2.1.5-procursus8/ldid_macosx_x86_64" -o /usr/local/bin/ldid
+          chmod +x /usr/local/bin/ldid
           ldid -V || true
           xcrun -sdk iphoneos --show-sdk-path
 

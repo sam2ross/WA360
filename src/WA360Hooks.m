@@ -394,72 +394,114 @@ static CFReadStreamRef hook_CFReadStreamCreateWithFile(CFAllocatorRef alloc, CFU
     return orig_CFReadStreamCreateWithFile(alloc, url);
 }
 
-// ARC-safe plain C IMPs for init* methods (init family consumes self and returns +1 retained).
+// ARC-safe plain C IMP pools for Foundation class-cluster init* methods.
+// Foundation clusters (NSDictionary / __NSPlaceholderDictionary, NSData / _NSPlaceholderData)
+// may override initWithContentsOf* on placeholder or mutable subclasses, so we hook every
+// class in the cluster hierarchy that directly defines the selector using its own orig slot.
 typedef id __attribute__((ns_returns_retained)) (*WA360Init1Fn)(__attribute__((ns_consumed)) id, SEL, id);
 typedef id __attribute__((ns_returns_retained)) (*WA360Init2ErrFn)(__attribute__((ns_consumed)) id, SEL, id, NSError * __autoreleasing *);
 typedef id __attribute__((ns_returns_retained)) (*WA360Init3DataFn)(__attribute__((ns_consumed)) id, SEL, id, NSDataReadingOptions, NSError * __autoreleasing *);
 
-static IMP orig_NSDict_initFile = NULL;
-static id __attribute__((ns_returns_retained)) hook_NSDict_initFile(__attribute__((ns_consumed)) id self, SEL _cmd, id path) {
-    id res = ((WA360Init1Fn)orig_NSDict_initFile)(self, _cmd, path);
-    if (gWA360.spoofActive && gTruthDepth == 0 && res && WA360IsSystemVersionPath(path)) {
-        return WA360RewriteSystemVersionDict(res, gWA360FakeVersion, gWA360FakeBuild);
+#define WA360_INIT1_SLOT(PREFIX, IDX, REWRITER) \
+    static id __attribute__((ns_returns_retained)) PREFIX##_##IDX(__attribute__((ns_consumed)) id self, SEL _cmd, id a0) { \
+        id res = ((WA360Init1Fn)PREFIX##_orig[IDX])(self, _cmd, a0); \
+        if (gWA360.spoofActive && gTruthDepth == 0 && res && WA360IsSystemVersionPath(a0)) { \
+            return REWRITER(res, gWA360FakeVersion, gWA360FakeBuild); \
+        } \
+        return res; \
     }
-    return res;
+
+#define WA360_DEF_INIT1_POOL(PREFIX, REWRITER) \
+    static IMP PREFIX##_orig[4]; \
+    WA360_INIT1_SLOT(PREFIX, 0, REWRITER) \
+    WA360_INIT1_SLOT(PREFIX, 1, REWRITER) \
+    WA360_INIT1_SLOT(PREFIX, 2, REWRITER) \
+    WA360_INIT1_SLOT(PREFIX, 3, REWRITER) \
+    static const IMP PREFIX##_hooks[4] = {(IMP)PREFIX##_0, (IMP)PREFIX##_1, (IMP)PREFIX##_2, (IMP)PREFIX##_3}
+
+#define WA360_INIT2ERR_SLOT(PREFIX, IDX, REWRITER) \
+    static id __attribute__((ns_returns_retained)) PREFIX##_##IDX(__attribute__((ns_consumed)) id self, SEL _cmd, id a0, NSError * __autoreleasing *err) { \
+        id res = ((WA360Init2ErrFn)PREFIX##_orig[IDX])(self, _cmd, a0, err); \
+        if (gWA360.spoofActive && gTruthDepth == 0 && res && WA360IsSystemVersionPath(a0)) { \
+            return REWRITER(res, gWA360FakeVersion, gWA360FakeBuild); \
+        } \
+        return res; \
+    }
+
+#define WA360_DEF_INIT2ERR_POOL(PREFIX, REWRITER) \
+    static IMP PREFIX##_orig[4]; \
+    WA360_INIT2ERR_SLOT(PREFIX, 0, REWRITER) \
+    WA360_INIT2ERR_SLOT(PREFIX, 1, REWRITER) \
+    WA360_INIT2ERR_SLOT(PREFIX, 2, REWRITER) \
+    WA360_INIT2ERR_SLOT(PREFIX, 3, REWRITER) \
+    static const IMP PREFIX##_hooks[4] = {(IMP)PREFIX##_0, (IMP)PREFIX##_1, (IMP)PREFIX##_2, (IMP)PREFIX##_3}
+
+#define WA360_INIT3DATA_SLOT(PREFIX, IDX, REWRITER) \
+    static id __attribute__((ns_returns_retained)) PREFIX##_##IDX(__attribute__((ns_consumed)) id self, SEL _cmd, id a0, NSDataReadingOptions opts, NSError * __autoreleasing *err) { \
+        id res = ((WA360Init3DataFn)PREFIX##_orig[IDX])(self, _cmd, a0, opts, err); \
+        if (gWA360.spoofActive && gTruthDepth == 0 && res && WA360IsSystemVersionPath(a0)) { \
+            return REWRITER(res, gWA360FakeVersion, gWA360FakeBuild); \
+        } \
+        return res; \
+    }
+
+#define WA360_DEF_INIT3DATA_POOL(PREFIX, REWRITER) \
+    static IMP PREFIX##_orig[4]; \
+    WA360_INIT3DATA_SLOT(PREFIX, 0, REWRITER) \
+    WA360_INIT3DATA_SLOT(PREFIX, 1, REWRITER) \
+    WA360_INIT3DATA_SLOT(PREFIX, 2, REWRITER) \
+    WA360_INIT3DATA_SLOT(PREFIX, 3, REWRITER) \
+    static const IMP PREFIX##_hooks[4] = {(IMP)PREFIX##_0, (IMP)PREFIX##_1, (IMP)PREFIX##_2, (IMP)PREFIX##_3}
+
+WA360_DEF_INIT1_POOL(hook_NSDict_initFile, WA360RewriteSystemVersionDict);
+WA360_DEF_INIT1_POOL(hook_NSDict_initURL, WA360RewriteSystemVersionDict);
+WA360_DEF_INIT2ERR_POOL(hook_NSDict_initURLErr, WA360RewriteSystemVersionDict);
+WA360_DEF_INIT1_POOL(hook_NSData_initFile, WA360RewriteSystemVersionData);
+WA360_DEF_INIT3DATA_POOL(hook_NSData_initFileOpts, WA360RewriteSystemVersionData);
+WA360_DEF_INIT1_POOL(hook_NSData_initURL, WA360RewriteSystemVersionData);
+WA360_DEF_INIT3DATA_POOL(hook_NSData_initURLOpts, WA360RewriteSystemVersionData);
+
+static Method WA360FindOwnMethod(Class cls, SEL sel) {
+    if (!cls) return NULL;
+    unsigned int n = 0;
+    Method *list = class_copyMethodList(cls, &n);
+    Method found = NULL;
+    for (unsigned int i = 0; i < n; i++) {
+        if (method_getName(list[i]) == sel) { found = list[i]; break; }
+    }
+    free(list);
+    return found;
 }
 
-static IMP orig_NSDict_initURL = NULL;
-static id __attribute__((ns_returns_retained)) hook_NSDict_initURL(__attribute__((ns_consumed)) id self, SEL _cmd, id url) {
-    id res = ((WA360Init1Fn)orig_NSDict_initURL)(self, _cmd, url);
-    if (gWA360.spoofActive && gTruthDepth == 0 && res && WA360IsSystemVersionPath(url)) {
-        return WA360RewriteSystemVersionDict(res, gWA360FakeVersion, gWA360FakeBuild);
-    }
-    return res;
-}
+static BOOL WA360HookClusterInit(Class rootCls, Class mutCls, SEL sel, IMP origPool[4], const IMP hookPool[4]) {
+    Class seeds[4] = {rootCls, mutCls, Nil, Nil};
+    id a0 = [rootCls alloc];
+    seeds[2] = object_getClass(a0);
+    (void)[a0 init];
+    id a1 = [mutCls alloc];
+    seeds[3] = object_getClass(a1);
+    (void)[a1 init];
 
-static IMP orig_NSDict_initURLErr = NULL;
-static id __attribute__((ns_returns_retained)) hook_NSDict_initURLErr(__attribute__((ns_consumed)) id self, SEL _cmd, id url, NSError * __autoreleasing *err) {
-    id res = ((WA360Init2ErrFn)orig_NSDict_initURLErr)(self, _cmd, url, err);
-    if (gWA360.spoofActive && gTruthDepth == 0 && res && WA360IsSystemVersionPath(url)) {
-        return WA360RewriteSystemVersionDict(res, gWA360FakeVersion, gWA360FakeBuild);
-    }
-    return res;
-}
+    Class visited[16];
+    int visitedCount = 0;
+    int slot = 0;
+    Class nsObj = [NSObject class];
 
-static IMP orig_NSData_initFile = NULL;
-static id __attribute__((ns_returns_retained)) hook_NSData_initFile(__attribute__((ns_consumed)) id self, SEL _cmd, id path) {
-    id res = ((WA360Init1Fn)orig_NSData_initFile)(self, _cmd, path);
-    if (gWA360.spoofActive && gTruthDepth == 0 && res && WA360IsSystemVersionPath(path)) {
-        return WA360RewriteSystemVersionData(res, gWA360FakeVersion, gWA360FakeBuild);
+    for (int s = 0; s < 4 && slot < 4; s++) {
+        for (Class c = seeds[s]; c && c != nsObj && slot < 4; c = class_getSuperclass(c)) {
+            BOOL seen = NO;
+            for (int v = 0; v < visitedCount; v++) {
+                if (visited[v] == c) { seen = YES; break; }
+            }
+            if (seen) continue;
+            if (visitedCount < 16) visited[visitedCount++] = c;
+            Method own = WA360FindOwnMethod(c, sel);
+            if (!own) continue;
+            origPool[slot] = method_setImplementation(own, hookPool[slot]);
+            slot++;
+        }
     }
-    return res;
-}
-
-static IMP orig_NSData_initFileOpts = NULL;
-static id __attribute__((ns_returns_retained)) hook_NSData_initFileOpts(__attribute__((ns_consumed)) id self, SEL _cmd, id path, NSDataReadingOptions opts, NSError * __autoreleasing *err) {
-    id res = ((WA360Init3DataFn)orig_NSData_initFileOpts)(self, _cmd, path, opts, err);
-    if (gWA360.spoofActive && gTruthDepth == 0 && res && WA360IsSystemVersionPath(path)) {
-        return WA360RewriteSystemVersionData(res, gWA360FakeVersion, gWA360FakeBuild);
-    }
-    return res;
-}
-
-static IMP orig_NSData_initURL = NULL;
-static id __attribute__((ns_returns_retained)) hook_NSData_initURL(__attribute__((ns_consumed)) id self, SEL _cmd, id url) {
-    id res = ((WA360Init1Fn)orig_NSData_initURL)(self, _cmd, url);
-    if (gWA360.spoofActive && gTruthDepth == 0 && res && WA360IsSystemVersionPath(url)) {
-        return WA360RewriteSystemVersionData(res, gWA360FakeVersion, gWA360FakeBuild);
-    }
-    return res;
-}
-
-static IMP orig_NSData_initURLOpts = NULL;
-static id __attribute__((ns_returns_retained)) hook_NSData_initURLOpts(__attribute__((ns_consumed)) id self, SEL _cmd, id url, NSDataReadingOptions opts, NSError * __autoreleasing *err) {
-    id res = ((WA360Init3DataFn)orig_NSData_initURLOpts)(self, _cmd, url, opts, err);
-    if (gWA360.spoofActive && gTruthDepth == 0 && res && WA360IsSystemVersionPath(url)) {
-        return WA360RewriteSystemVersionData(res, gWA360FakeVersion, gWA360FakeBuild);
-    }
-    return res;
+    return slot > 0;
 }
 
 static void WA360InstallSystemVersionHooks(void) {
@@ -475,7 +517,7 @@ static void WA360InstallSystemVersionHooks(void) {
         }
     }
 
-    // NSDictionary factory methods (+0 ARC) + init* methods (+1 ns_consumed/ns_returns_retained)
+    // NSDictionary factory methods (+0 ARC) + cluster-wide init* methods (+1 ns_consumed/ns_returns_retained)
     BOOL (^hookDictClass1)(const char *) = ^BOOL(const char *selName) {
         return WA360SwapBlock("NSDictionary", selName, YES, NO, ^id(IMP orig, SEL sel) {
             return ^id(id self, id pathOrURL) {
@@ -503,14 +545,14 @@ static void WA360InstallSystemVersionHooks(void) {
     ok |= hookDictClass1("dictionaryWithContentsOfFile:");
     ok |= hookDictClass1("dictionaryWithContentsOfURL:");
     ok |= hookDictClass2("dictionaryWithContentsOfURL:error:");
-    ok |= WA360ReplaceRawIMP([NSDictionary class], @selector(initWithContentsOfFile:), NO,
-                             (IMP)hook_NSDict_initFile, &orig_NSDict_initFile);
-    ok |= WA360ReplaceRawIMP([NSDictionary class], @selector(initWithContentsOfURL:), NO,
-                             (IMP)hook_NSDict_initURL, &orig_NSDict_initURL);
-    ok |= WA360ReplaceRawIMP([NSDictionary class], @selector(initWithContentsOfURL:error:), NO,
-                             (IMP)hook_NSDict_initURLErr, &orig_NSDict_initURLErr);
+    ok |= WA360HookClusterInit([NSDictionary class], [NSMutableDictionary class], @selector(initWithContentsOfFile:),
+                               hook_NSDict_initFile_orig, hook_NSDict_initFile_hooks);
+    ok |= WA360HookClusterInit([NSDictionary class], [NSMutableDictionary class], @selector(initWithContentsOfURL:),
+                               hook_NSDict_initURL_orig, hook_NSDict_initURL_hooks);
+    ok |= WA360HookClusterInit([NSDictionary class], [NSMutableDictionary class], @selector(initWithContentsOfURL:error:),
+                               hook_NSDict_initURLErr_orig, hook_NSDict_initURLErr_hooks);
 
-    // NSData factory methods (+0 ARC) + init* methods (+1 ns_consumed/ns_returns_retained)
+    // NSData factory methods (+0 ARC) + cluster-wide init* methods (+1 ns_consumed/ns_returns_retained)
     BOOL (^hookDataClass1)(const char *) = ^BOOL(const char *selName) {
         return WA360SwapBlock("NSData", selName, YES, NO, ^id(IMP orig, SEL sel) {
             return ^id(id self, id pathOrURL) {
@@ -537,14 +579,14 @@ static void WA360InstallSystemVersionHooks(void) {
     ok |= hookDataClass3("dataWithContentsOfFile:options:error:");
     ok |= hookDataClass1("dataWithContentsOfURL:");
     ok |= hookDataClass3("dataWithContentsOfURL:options:error:");
-    ok |= WA360ReplaceRawIMP([NSData class], @selector(initWithContentsOfFile:), NO,
-                             (IMP)hook_NSData_initFile, &orig_NSData_initFile);
-    ok |= WA360ReplaceRawIMP([NSData class], @selector(initWithContentsOfFile:options:error:), NO,
-                             (IMP)hook_NSData_initFileOpts, &orig_NSData_initFileOpts);
-    ok |= WA360ReplaceRawIMP([NSData class], @selector(initWithContentsOfURL:), NO,
-                             (IMP)hook_NSData_initURL, &orig_NSData_initURL);
-    ok |= WA360ReplaceRawIMP([NSData class], @selector(initWithContentsOfURL:options:error:), NO,
-                             (IMP)hook_NSData_initURLOpts, &orig_NSData_initURLOpts);
+    ok |= WA360HookClusterInit([NSData class], [NSMutableData class], @selector(initWithContentsOfFile:),
+                               hook_NSData_initFile_orig, hook_NSData_initFile_hooks);
+    ok |= WA360HookClusterInit([NSData class], [NSMutableData class], @selector(initWithContentsOfFile:options:error:),
+                               hook_NSData_initFileOpts_orig, hook_NSData_initFileOpts_hooks);
+    ok |= WA360HookClusterInit([NSData class], [NSMutableData class], @selector(initWithContentsOfURL:),
+                               hook_NSData_initURL_orig, hook_NSData_initURL_hooks);
+    ok |= WA360HookClusterInit([NSData class], [NSMutableData class], @selector(initWithContentsOfURL:options:error:),
+                               hook_NSData_initURLOpts_orig, hook_NSData_initURLOpts_hooks);
     WA360RecordHook(@"OSPrimitives", @"SystemVersion.plist (ObjC)", ok);
 
     if (gPatchedSysVerBytes) {

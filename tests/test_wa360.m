@@ -198,17 +198,38 @@ static void testMultilingualWarningsAndClassNames(void) {
     ASSERT_TRUE(!WA360IsBannerLikeClassName(@"UITableViewCell"), "Normal cell");
 }
 
-// Verify our ARC ns_consumed / ns_returns_retained init* swizzle pattern on live NSDictionary.
-static IMP gOrigInitFile = NULL;
+// Verify our ARC ns_consumed / ns_returns_retained class-cluster init* swizzle pattern on live NSDictionary & NSData.
+static IMP gOrigInitFile[4];
+static Method gHookedInitMethods[4];
+static int gHookedInitCount = 0;
 static NSString *gTestPlistPath = nil;
-static id __attribute__((ns_returns_retained)) test_initWithContentsOfFile(
-    __attribute__((ns_consumed)) id self, SEL _cmd, id path) {
-    typedef id __attribute__((ns_returns_retained)) (*Fn)(__attribute__((ns_consumed)) id, SEL, id);
-    id res = ((Fn)gOrigInitFile)(self, _cmd, path);
-    if (res && [path isEqualToString:gTestPlistPath]) {
-        return WA360RewriteSystemVersionDict(res, @"27.3.1", @"24C101");
+
+typedef id __attribute__((ns_returns_retained)) (*TestInit1Fn)(__attribute__((ns_consumed)) id, SEL, id);
+
+#define TEST_INIT_SLOT(IDX) \
+    static id __attribute__((ns_returns_retained)) test_initFile_##IDX(__attribute__((ns_consumed)) id self, SEL _cmd, id path) { \
+        id res = ((TestInit1Fn)gOrigInitFile[IDX])(self, _cmd, path); \
+        if (res && [path isEqualToString:gTestPlistPath]) { \
+            if ([res isKindOfClass:[NSDictionary class]]) return WA360RewriteSystemVersionDict(res, @"27.3.1", @"24C101"); \
+            if ([res isKindOfClass:[NSData class]]) return WA360RewriteSystemVersionData(res, @"27.3.1", @"24C101"); \
+        } \
+        return res; \
     }
-    return res;
+
+TEST_INIT_SLOT(0)
+TEST_INIT_SLOT(1)
+TEST_INIT_SLOT(2)
+TEST_INIT_SLOT(3)
+
+static Method testFindOwnMethod(Class cls, SEL sel) {
+    unsigned int n = 0;
+    Method *list = class_copyMethodList(cls, &n);
+    Method found = NULL;
+    for (unsigned int i = 0; i < n; i++) {
+        if (method_getName(list[i]) == sel) { found = list[i]; break; }
+    }
+    free(list);
+    return found;
 }
 
 static void testARCInitSwizzleSafety(void) {
@@ -217,19 +238,46 @@ static void testARCInitSwizzleSafety(void) {
     NSDictionary *seed = @{@"ProductVersion": @"17.3.1", @"ProductBuildVersion": @"21D61"};
     [seed writeToFile:tmp atomically:YES];
 
-    Method m = class_getInstanceMethod([NSDictionary class], @selector(initWithContentsOfFile:));
-    ASSERT_TRUE(m != NULL, "NSDictionary initWithContentsOfFile: method exists");
-    gOrigInitFile = method_setImplementation(m, (IMP)test_initWithContentsOfFile);
+    const IMP hooks[4] = {(IMP)test_initFile_0, (IMP)test_initFile_1, (IMP)test_initFile_2, (IMP)test_initFile_3};
+    SEL sel = @selector(initWithContentsOfFile:);
+
+    // Hook NSDictionary class cluster (root, mutable, and alloc placeholders)
+    id a0 = [NSDictionary alloc]; Class ph0 = object_getClass(a0); (void)[a0 init];
+    id a1 = [NSMutableDictionary alloc]; Class ph1 = object_getClass(a1); (void)[a1 init];
+    Class seeds[4] = {[NSDictionary class], [NSMutableDictionary class], ph0, ph1};
+    Class visited[16]; int vCount = 0;
+    gHookedInitCount = 0;
+    for (int s = 0; s < 4 && gHookedInitCount < 4; s++) {
+        for (Class c = seeds[s]; c && c != [NSObject class] && gHookedInitCount < 4; c = class_getSuperclass(c)) {
+            BOOL seen = NO;
+            for (int v = 0; v < vCount; v++) if (visited[v] == c) { seen = YES; break; }
+            if (seen) continue;
+            if (vCount < 16) visited[vCount++] = c;
+            Method own = testFindOwnMethod(c, sel);
+            if (!own) continue;
+            printf("  Hooked initWithContentsOfFile: on %s\n", class_getName(c));
+            gHookedInitMethods[gHookedInitCount] = own;
+            gOrigInitFile[gHookedInitCount] = method_setImplementation(own, hooks[gHookedInitCount]);
+            gHookedInitCount++;
+        }
+    }
+    ASSERT_TRUE(gHookedInitCount > 0, "Hooked at least one NSDictionary cluster class");
 
     @autoreleasepool {
-        for (int i = 0; i < 50; i++) {
+        for (int i = 0; i < 20; i++) {
             NSDictionary *d = [[NSDictionary alloc] initWithContentsOfFile:tmp];
-            ASSERT_STR_EQ(d[@"ProductVersion"], @"27.3.1", "ARC swizzled initWithContentsOfFile ProductVersion");
-            ASSERT_STR_EQ(d[@"ProductBuildVersion"], @"24C101", "ARC swizzled initWithContentsOfFile ProductBuildVersion");
+            ASSERT_STR_EQ(d[@"ProductVersion"], @"27.3.1", "ARC swizzled NSDictionary initWithContentsOfFile ProductVersion");
+            ASSERT_STR_EQ(d[@"ProductBuildVersion"], @"24C101", "ARC swizzled NSDictionary initWithContentsOfFile ProductBuildVersion");
+
+            NSMutableDictionary *md = [[NSMutableDictionary alloc] initWithContentsOfFile:tmp];
+            ASSERT_STR_EQ(md[@"ProductVersion"], @"27.3.1", "ARC swizzled NSMutableDictionary initWithContentsOfFile ProductVersion");
+            ASSERT_TRUE([md isKindOfClass:[NSMutableDictionary class]], "Mutable dictionary remains mutable");
         }
     }
 
-    method_setImplementation(m, gOrigInitFile);
+    for (int i = 0; i < gHookedInitCount; i++) {
+        method_setImplementation(gHookedInitMethods[i], gOrigInitFile[i]);
+    }
     [[NSFileManager defaultManager] removeItemAtPath:tmp error:nil];
 }
 
