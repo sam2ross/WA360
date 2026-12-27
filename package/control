@@ -1,0 +1,10 @@
+Package: dev.sam2ross.wa360
+Name: WA360
+Version: 1.0.0
+Architecture: iphoneos-arm64
+Description: 360-degree WhatsApp iOS version spoofing, App Attest & jailbreak suppression, expiry bypass, and multi-language update banner removal (rootless, Watusi-safe).
+Maintainer: sam2ross
+Author: sam2ross
+Section: Tweaks
+Depends: firmware (>= 15.0), ellekit | mobilesubstrate
+Recommends: preferenceloader

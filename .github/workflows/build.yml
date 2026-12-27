@@ -1,0 +1,54 @@
+name: Build WA360 Rootless Deb
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-26-intel
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install ldid
+        run: |
+          brew install ldid
+          ldid -V || true
+          xcrun -sdk iphoneos --show-sdk-path
+
+      - name: Compile and run macOS unit tests
+        run: |
+          clang -fobjc-arc -Wall -Werror -Wno-unused-parameter \
+            -framework Foundation \
+            src/WA360Config.m src/WA360Text.m tests/test_wa360.m \
+            -o /tmp/test_wa360
+          /tmp/test_wa360
+
+      - name: Build universal arm64+arm64e binaries and rootless deb
+        run: python3 build.py
+
+      - name: Inspect deb archive and Mach-O headers
+        run: |
+          DEB="build/dev.sam2ross.wa360_1.0.0_iphoneos-arm64.deb"
+          ls -lh "$DEB"
+          shasum -a 256 "$DEB"
+          ar t "$DEB"
+          mkdir -p /tmp/deb_inspect
+          (cd /tmp/deb_inspect && ar x "$GITHUB_WORKSPACE/$DEB")
+          echo "=== control ==="
+          tar -xOf /tmp/deb_inspect/control.tar.xz ./control
+          echo "=== data.tar.xz listing ==="
+          tar -tJf /tmp/deb_inspect/data.tar.xz
+          echo "=== WA360.dylib otool -L (arm64e) ==="
+          otool -L -arch arm64e build/WA360.dylib
+          echo "=== WA360Prefs otool -L (arm64e) ==="
+          otool -L -arch arm64e build/WA360Prefs
+
+      - name: Upload rootless deb artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: WA360-rootless-deb
+          path: build/dev.sam2ross.wa360_1.0.0_iphoneos-arm64.deb
+          if-no-files-found: error

@@ -1,0 +1,204 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>items</key>
+	<array>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>WA360 — Complete WhatsApp iOS Protection</string>
+			<key>footerText</key>
+			<string>Swipe-close and reopen WhatsApp after changing any setting. Auto mode automatically selects the latest Apple-patched iOS profile for your hardware (iOS 27.3.1 / 24C101 on iPhone 15). Zero chat/UI changes — compatible with Watusi and Crane.</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>dev.sam2ross.wa360</string>
+			<key>key</key>
+			<string>Enabled</string>
+			<key>label</key>
+			<string>Enable WA360</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>dev.sam2ross.wa360</string>
+			<key>key</key>
+			<string>IncludeBusiness</string>
+			<key>label</key>
+			<string>Also Protect WhatsApp Business</string>
+		</dict>
+
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>Protection Layers</string>
+			<key>footerText</key>
+			<string>Keep all 5 layers enabled for full 360° coverage against logouts, App Attest checks, /v2/code blocks, expiry lockouts, and OS update banners.</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>dev.sam2ross.wa360</string>
+			<key>key</key>
+			<string>SpoofOSPrimitives</string>
+			<key>label</key>
+			<string>OS, Kernel, Plist &amp; WebView</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>dev.sam2ross.wa360</string>
+			<key>key</key>
+			<string>SpoofNetworkPayloads</string>
+			<key>label</key>
+			<string>XMPP, HTTP, Tigon &amp; Telemetry</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>dev.sam2ross.wa360</string>
+			<key>key</key>
+			<string>SuppressAttestAndJB</string>
+			<key>label</key>
+			<string>App Attest &amp; Jailbreak Bypass</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>dev.sam2ross.wa360</string>
+			<key>key</key>
+			<string>BypassExpiry</string>
+			<key>label</key>
+			<string>Build Expiry &amp; Deprecation</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>dev.sam2ross.wa360</string>
+			<key>key</key>
+			<string>HideBannersAndAlerts</string>
+			<key>label</key>
+			<string>Hide OS Update Banners &amp; Alerts</string>
+		</dict>
+
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>Custom Spoof Profile (Optional)</string>
+			<key>footerText</key>
+			<string>Leave Custom Profile OFF to automatically use the verified iOS 27.3.1 (24C101) / Darwin 27.3.0 / CFNetwork 3896.300.71.2.4 profile. Turn ON only when a newer iOS release is needed in the future.</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<false/>
+			<key>defaults</key>
+			<string>dev.sam2ross.wa360</string>
+			<key>key</key>
+			<string>UseCustomProfile</string>
+			<key>label</key>
+			<string>Use Custom Profile</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSEditTextCell</string>
+			<key>defaults</key>
+			<string>dev.sam2ross.wa360</string>
+			<key>key</key>
+			<string>CustomVersion</string>
+			<key>label</key>
+			<string>iOS Version</string>
+			<key>placeholder</key>
+			<string>27.3.1</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSEditTextCell</string>
+			<key>defaults</key>
+			<string>dev.sam2ross.wa360</string>
+			<key>key</key>
+			<string>CustomBuild</string>
+			<key>label</key>
+			<string>Build Number</string>
+			<key>placeholder</key>
+			<string>24C101</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSEditTextCell</string>
+			<key>defaults</key>
+			<string>dev.sam2ross.wa360</string>
+			<key>key</key>
+			<string>CustomDarwin</string>
+			<key>label</key>
+			<string>Darwin Kernel</string>
+			<key>placeholder</key>
+			<string>27.3.0</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSEditTextCell</string>
+			<key>defaults</key>
+			<string>dev.sam2ross.wa360</string>
+			<key>key</key>
+			<string>CustomCFNetwork</string>
+			<key>label</key>
+			<string>CFNetwork</string>
+			<key>placeholder</key>
+			<string>3896.300.71.2.4</string>
+		</dict>
+
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>Diagnostics &amp; Maintenance</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>label</key>
+			<string>View Live Hook Status</string>
+			<key>action</key>
+			<string>showLiveStatus:</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>label</key>
+			<string>Reset to Defaults</string>
+			<key>action</key>
+			<string>resetDefaults:</string>
+		</dict>
+	</array>
+	<key>title</key>
+	<string>WA360</string>
+</dict>
+</plist>
